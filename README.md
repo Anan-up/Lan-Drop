@@ -1,4 +1,20 @@
-[English](README.md) | [简体中文](README_Simplified_Chinese.md) | [繁體中文](README_Classical_Chinese.md)
+<p align="center">
+  <img width="100%" src="https://repository-images.githubusercontent.com/1368117578/991f49a2-e094-43fa-8641-59a745dfc056" alt="LAN Drop · Anan Island pixel art">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Built%20with-WebRTC-32699a?style=flat-square&amp;labelColor=1e3553" alt="Built with · WebRTC">
+  <img src="https://img.shields.io/badge/Transfer-Peer%20to%20peer-137768?style=flat-square&amp;labelColor=1e3553" alt="Transfer · Peer to peer">
+</p>
+
+<p align="center">
+  <strong><a href="#user-content-guide">Guide</a> · <a href="server.js">Source</a> · <a href="LICENSE">License</a> · <a href="https://github.com/Anan-up#user-content-01-studio">Anan Island</a></strong><br>
+  <sub>English · <a href="README_Simplified_Chinese.md">Simplified Chinese</a> · <a href="README_Classical_Chinese.md">Traditional Chinese</a></sub>
+</p>
+
+> **Design note** · A dropped connection shouldn’t erase a long wait. If the browsers reconnect in the same session, the receiver can pick up where the last chunk ended.
+
+<a name="guide"></a>
 
 # LAN P2P File Transfer
 
