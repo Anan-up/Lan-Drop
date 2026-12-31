@@ -2,55 +2,108 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
-  <title>局域网文件传输</title>
+  <title>LAN Drop · 局域网文件传输</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="app">
-    <header class="head">
-      <h1>局域网文件传输</h1>
-      <p class="sub">点对点直连 · 文件不经过服务器</p>
-    </header>
-
-    <!-- 加入房间 -->
-    <section class="join" id="joinSection">
-      <div class="row">
-        <input id="roomInput" class="room-input" type="text" placeholder="输入房间码，例如 8848" autocomplete="off" maxlength="24">
-        <button id="randomBtn" class="ghost" title="随机生成一个房间码">随机</button>
-        <button id="joinBtn" class="primary">加入</button>
-      </div>
-      <div class="qr-action">
-        <button id="qrBtn" class="ghost" title="生成房间二维码，对方扫码即可加入">生成二维码邀请</button>
-      </div>
-      <p class="hint">两台设备打开同一页面、输入<strong>相同房间码</strong>即可互传文件。也可点「生成二维码邀请」让对方扫码加入。</p>
-      <div class="qr-box" id="qrBox" hidden>
-        <div class="qr-img" id="qrImg"></div>
-        <p class="qr-url" id="qrUrl"></p>
-        <button class="ghost" id="qrClose">关闭</button>
-      </div>
-    </section>
-
-    <!-- 连接状态 -->
-    <div class="status" id="status">
-      <span class="dot" id="statusDot"></span>
-      <span id="statusText">未连接</span>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="qr" viewBox="0 0 24 24">
+      <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3v4m7-7v3m-3 4h3"/>
+    </symbol>
+    <symbol id="arrows" viewBox="0 0 24 24">
+      <path d="M3 7h17l-4-4m5 14H4l4 4"/>
+    </symbol>
+  </svg>
+  <header class="head">
+    <span class="brand"><svg aria-hidden="true"><use href="#arrows"/></svg>LAN Drop</span>
+    <div class="status" role="status">
+      <span class="dot off" id="statusDot"></span><span id="statusText">未连接</span>
     </div>
+  </header>
 
-    <!-- 传输区 -->
-    <section class="transfer" id="transferSection" hidden>
-      <div class="dropzone" id="dropzone">
-        <p>把文件拖到这里，或 <label class="link">点击选择<input id="fileInput" type="file" multiple hidden></label></p>
-        <span class="dz-sub">支持多文件 · 双向互传</span>
+  <main class="app">
+    <section class="join" id="joinSection" aria-label="配对设备">
+      <form id="joinForm">
+        <svg class="devices" viewBox="0 0 240 110" aria-hidden="true">
+          <defs>
+            <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+              <circle cx="5" cy="5" r="1" fill="#d8dfdf" stroke="none"/>
+            </pattern>
+          </defs>
+          <rect width="240" height="110" rx="50" fill="url(#dots)" stroke="none"/>
+          <g fill="white">
+            <rect x="26" y="24" width="93" height="58" rx="6"/>
+            <path d="M18 78h109l-4 6a5 5 0 0 1-4 2H26a6 6 0 0 1-5-3z"/>
+            <rect x="175" y="18" width="42" height="74" rx="8"/>
+          </g>
+          <path d="M188 23h16M191 86h10"/>
+          <path d="M64 42h12l7 7v13H64zM76 42v7h7M69 55h8" stroke-width="1.6"/>
+          <g stroke="#11806a">
+            <path d="M132 46h29l-6-6m7 21h-29l6 6"/>
+            <path d="M188 55l5 5 10-11"/>
+          </g>
+        </svg>
+        <h1>局域网文件传输</h1>
+        <p class="intro">两台设备连接同一网络，<span>输入相同房间码即可互传。</span></p>
+        <div class="row">
+          <div class="field">
+            <input id="roomInput" type="text" aria-label="房间码" placeholder="输入房间码" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+            <button type="button" id="randomBtn" class="plain" title="随机生成房间码">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h2c5 0 7 12 13 12h3l-3-3m0 6 3-3M3 18h2c2 0 3-1 5-4m4-5c1-2 3-3 5-3h2l-3-3m0 6 3-3"/></svg>随机
+            </button>
+          </div>
+          <button id="joinBtn" class="primary">加入<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+        </div>
+        <div class="or">或</div>
+        <button type="button" id="qrBtn" class="ghost"><svg aria-hidden="true"><use href="#qr"/></svg>生成二维码邀请</button>
+      </form>
+
+      <div id="roomInfo" hidden>
+        <div class="room-details">
+          <span class="label">房间码</span>
+          <strong id="roomCode"></strong>
+        </div>
+        <div class="room-actions">
+          <button id="inviteBtn" class="ghost"><svg aria-hidden="true"><use href="#qr"/></svg>邀请</button>
+          <button id="leaveBtn" class="plain">离开房间</button>
+        </div>
       </div>
-      <div class="lists" id="lists"></div>
+
+      <div id="qrBox" hidden>
+        <button id="qrClose" class="plain" aria-label="关闭二维码">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+        <strong>用另一台设备扫码加入</strong>
+        <div id="qrImg"></div>
+        <p id="localHint" hidden>请用电脑的局域网 IP 打开此页，再生成二维码供手机扫码。</p>
+        <p id="qrUrl"></p>
+        <button class="ghost" id="copyBtn">复制链接</button>
+      </div>
     </section>
 
-    <button class="leave" id="leaveBtn" hidden>离开房间</button>
+    <section id="transferSection" aria-label="传输文件" hidden>
+      <input id="fileInput" type="file" multiple hidden disabled>
+      <button id="dropzone" class="dropzone">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 15V3m-5 5 5-5 5 5"/></svg>
+        <span>拖放文件到这里，或<u>点击选择</u></span>
+        <small>支持多选和双向传输</small>
+      </button>
+      <div id="lists"></div>
+    </section>
+    <footer><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-4 8-8 10-4-2-8-6-8-10V6zM9 12l2 2 4-5"/></svg>点对点传输 · 文件不经过信令服务器</footer>
   </main>
 
+  <template id="itemTemplate">
+    <article class="item">
+      <div class="item-head"><span class="dir"></span><span class="filename" dir="auto"></span><span class="size"></span></div>
+      <div class="bar"><i></i></div>
+      <div class="item-foot"><span class="item-meta" role="status"></span><div class="item-actions"></div></div>
+    </article>
+  </template>
   <script src="vendor/qrcode.js"></script>
+  <script src="transfer.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,15 +1,19 @@
 {
   "name": "lan-file-transfer",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "private": true,
   "description": "局域网 P2P 文件传输 — WebRTC 直连，文件不经过服务器中转",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node --test e2e/*.test.js"
   },
   "dependencies": {
     "express": "^4.19.2",
-    "qrcode-generator": "^2.0.4",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1"
   }
 }
