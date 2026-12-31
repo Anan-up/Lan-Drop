@@ -183,6 +183,34 @@ test('空文件丢失完成确认后只补发确认，不重复接收', async t 
   assert.equal(tx.sent.length, 0);
 });
 
+test('断线时拒绝的文件重连后仍被拒绝，只有手动重试才再次询问', async t => {
+  const tx = endpoint(t);
+  const rx = endpoint(t);
+  tx.transfers.enqueue(new File([bytes(12)], 'declined.bin'));
+  const offer = tx.sent.shift();
+  await rx.receive(offer);
+  tx.transfers.disconnect();
+  rx.transfers.disconnect();
+  rx.rows[0].reject();
+  rx.connect();
+  tx.connect();
+  await rx.receive(tx.sent.shift());
+  assert.equal(rx.rows.length, 1);
+  const rejection = rx.sent.shift();
+  assert.equal(rejection.type, 'recv-reject');
+  tx.receive(rejection);
+  tx.rows[0].retry();
+  const retry = tx.sent.shift();
+  assert.equal(retry.id, offer.id);
+  await rx.receive(retry);
+  assert.equal(rx.rows.length, 2);
+  // 旧回复迟到也不能终止这次重试。
+  tx.receive(rejection);
+  rx.rows[1].accept();
+  await tx.stream(rx.sent.shift());
+  assert.deepEqual(tx.sent[0], bytes(12));
+});
+
 test('拒绝后可重试同一文件，成功时无需再次选择', async t => {
   const tx = endpoint(t);
   const rx = endpoint(t);
@@ -193,7 +221,7 @@ test('拒绝后可重试同一文件，成功时无需再次选择', async t => 
   tx.receive(rx.sent.shift());
   assert.match(tx.rows[0].error, /拒绝/);
   tx.rows[0].retry();
-  assert.deepEqual(tx.sent, [offer]);
+  assert.deepEqual(tx.sent, [{ ...offer, attempt: 1 }]);
   await rx.receive(tx.sent.shift());
   rx.rows[1].accept();
   await tx.stream(rx.sent.shift());

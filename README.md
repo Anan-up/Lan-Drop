@@ -41,7 +41,7 @@ Open `http://localhost:3000` on the server to check that it works. To connect an
 
 1. **Pair the devices.** Choose **随机** to generate a room code or enter your own, then select **加入** on both devices with the same code. Alternatively, select **生成二维码邀请** to join and display a QR code in one step. Scan it on the other device. Each room holds two devices.
 2. **Send files.** Once the status indicator turns green, drop files into the box or use the file picker. Each browser sends its files in order. Both can send at the same time.
-3. **Save the files.** If **保存为…** appears, choose a destination to start receiving. Otherwise the browser receives the file in memory. Select **下载** if the download does not start automatically.
+3. **Save the files.** If **保存为…** appears, choose a destination to start receiving. Otherwise the browser receives the file in memory. If the total would exceed 128 MiB, select **继续接收** to proceed. Select **下载** if the download does not start automatically. Once you have saved a copy, select **移除** to free the cached file.
 4. **Handle interruptions.** Keep both tabs open to resume when the connection returns. The receiver can decline a file with **拒绝**. If a transfer fails, the sender can select **重试** without picking the file again.
 
 > **Phone can’t open the QR link?** The QR code uses the current page address. A link containing `localhost` points to the phone itself. Open the server’s LAN address on the inviting device, generate a new code, and check that the firewall allows the server port.
@@ -57,7 +57,7 @@ The sender waits for the receiver’s confirmation before marking a file as sent
 | Stream to disk | The browser finishes writing and closes the file successfully. This requires a browser supporting the File System Access API on HTTPS or `localhost`. |
 | Blob download | The browser assembles the complete file in memory. The user may still need to download it. Large files can use substantial memory, especially over plain HTTP on a LAN. |
 
-After a disconnect, the receiver can request the remaining bytes from its last completed write or buffered chunk. Resume works within the same page session. Refreshing the page or leaving the room clears transfer state. Save any pending downloads first.
+After a disconnect, the receiver can request the remaining bytes from its last completed write or buffered chunk. Files declined while offline stay declined on reconnect. Resume works within the same page session. Refreshing the page or leaving the room clears transfer state. Save any pending downloads first.
 
 ## How It Works
 

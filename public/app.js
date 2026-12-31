@@ -12,7 +12,8 @@ const lists = $('lists');
 const qrBox = $('qrBox');
 const qrUrl = $('qrUrl');
 const transfers = new Transfers(createRow);
-const downloads = [];
+const downloads = new Map(); // Blob URL -> 暂存字节数
+const AUTO_RECEIVE_BYTES = 128 * 1024 * 1024;
 let ws = null;
 let pc = null;
 let room = '';
@@ -52,7 +53,7 @@ function resetPeer() {
   showTransfer(false);
 }
 
-function leave(message = '未连接') {
+function leave(message = '未连接', clearDownloads = false) {
   clearTimeout(reconnectTimer);
   room = '';
   retries = rejoinUntil = 0;
@@ -61,8 +62,14 @@ function leave(message = '未连接') {
   old?.close();
   resetPeer();
   transfers.reset();
-  for (const { url } of downloads.splice(0)) URL.revokeObjectURL(url);
-  lists.replaceChildren();
+  // 满房或协商失败导致的自动离房不能让尚未保存的文件消失。
+  if (clearDownloads) {
+    for (const url of downloads.keys()) URL.revokeObjectURL(url);
+    downloads.clear();
+  }
+  for (const item of Array.from(lists.children)) {
+    if (clearDownloads || !item.querySelector('.dl')) item.remove();
+  }
   showTransfer(false);
   roomInput.disabled = joinBtn.disabled = randomBtn.disabled = false;
   $('joinForm').hidden = false;
@@ -234,16 +241,19 @@ function addDownload(actions, meta, blob) {
   link.href = url;
   link.download = meta.name;
   link.textContent = '下载';
-  actions.append(link);
-  downloads.push({ url, link });
+  const remove = document.createElement('button');
+  remove.className = 'plain remove-download';
+  remove.textContent = '移除';
+  remove.onclick = () => {
+    if (!confirm('移除后将无法再次下载，请确认已保存「' + meta.name + '」。')) return;
+    URL.revokeObjectURL(url);
+    downloads.delete(url);
+    actions.closest('.item').remove();
+    showTransfer(!!transfers.channel);
+  };
+  actions.append(link, remove);
+  downloads.set(url, blob.size);
   if (meta.size < 50 * 1024 * 1024) link.click();
-  // 浏览器可能会拦截自动下载，保留最近八个链接供手动保存。
-  if (downloads.length > 8) {
-    const oldest = downloads.shift();
-    URL.revokeObjectURL(oldest.url);
-    oldest.link.removeAttribute('href');
-    oldest.link.textContent = '已过期';
-  }
 }
 
 function createRow(meta, incoming) {
@@ -314,7 +324,18 @@ function createRow(meta, incoming) {
           }
         });
       } else {
-        accept();
+        // 自动下载可能被浏览器拦截。保留旧链接，累计缓存较大时先等用户确认。
+        let total = meta.size;
+        for (const size of downloads.values()) total += size;
+        if (total > AUTO_RECEIVE_BYTES) {
+          status('接收后将暂存 ' + formatSize(total) + '，请确认空间充足');
+          const proceed = action('save', '继续接收', () => {
+            proceed.remove();
+            accept();
+          });
+        } else {
+          accept();
+        }
       }
       action('reject', '拒绝', reject);
     },
@@ -354,7 +375,7 @@ $('joinForm').addEventListener('submit', event => {
 roomInput.oninput = () => roomInput.setCustomValidity('');
 randomBtn.onclick = randomRoom;
 leaveBtn.onclick = () => {
-  leave();
+  leave('未连接', true);
   const url = new URL(location.href);
   if (url.searchParams.has('room')) {
     url.searchParams.delete('room');
@@ -396,11 +417,23 @@ $('copyBtn').onclick = async () => {
   }
 };
 
+let pickingFor = null;
 fileInput.onchange = () => {
-  if (transfers.channel) for (const file of fileInput.files) transfers.enqueue(file);
+  // 文件选择器可能打开很久，期间新设备加入时不能把原本选给别人的文件发过去。
+  if (pickingFor && pickingFor !== transfers.peerId) {
+    status('对方已更换，请重新选择文件', 'wait');
+  } else if (transfers.peerId) {
+    if (transfers.channel) status('已连接 · 可传输文件', 'on');
+    for (const file of fileInput.files) transfers.enqueue(file);
+  }
+  pickingFor = null;
   fileInput.value = '';
 };
-dropzone.onclick = () => fileInput.click();
+fileInput.oncancel = () => { pickingFor = null; };
+dropzone.onclick = () => {
+  pickingFor = transfers.peerId;
+  fileInput.click();
+};
 for (const type of ['dragover', 'drop', 'dragleave']) {
   dropzone.addEventListener(type, event => {
     event.preventDefault();

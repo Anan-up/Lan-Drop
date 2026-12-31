@@ -80,6 +80,52 @@ test('扫码链接配对、双向批量收发、空文件与移动端排版', as
   assert.equal(new URL(b.url()).searchParams.has('room'), false);
 });
 
+test('连续下载被拦截时，第九份文件不会挤掉第一份，手动移除仅影响选中的文件', async t => {
+  const { a, b } = await pair(t);
+  await b.evaluate(() => { HTMLAnchorElement.prototype.click = () => {}; });
+  const batch = Array.from({ length: 9 }, (_, i) => file('batch-' + i + '.bin', 3000 + i));
+  await a.setInputFiles('#fileInput', batch);
+  await b.waitForSelector('.item.done[data-name="batch-8.bin"]');
+  assert.equal(await b.locator('.dl[href]').count(), 9);
+  await download(b, batch[0]);
+  b.once('dialog', dialog => dialog.accept());
+  await b.click('.item[data-name="batch-0.bin"] .remove-download');
+  assert.equal(await b.locator('.dl[href]').count(), 8);
+  // 自动退房（如重连遇满房）不应清空尚未下载的文件。
+  await b.evaluate(() => leave('房间已满，请更换房间码'));
+  await download(b, batch[8]);
+});
+
+test('文件选择期间更换了接收设备，原选择不会发送给新设备', async t => {
+  const { a, b } = await pair(t);
+  const [picker] = await Promise.all([a.waitForEvent('filechooser'), a.click('#dropzone')]);
+  const url = b.url();
+  await b.click('#leaveBtn');
+  await a.waitForSelector('#dropzone', { state: 'hidden' });
+  await b.goto(url);
+  await Promise.all([a.waitForSelector('#dropzone'), b.waitForSelector('#dropzone')]);
+  await picker.setFiles(file('private.bin', 1024));
+  await a.locator('#statusText').filter({ hasText: '重新选择' }).waitFor();
+  assert.equal(await a.locator('.item').count(), 0);
+  const intended = file('next.bin', 1025);
+  await a.setInputFiles('#fileInput', intended);
+  await download(b, intended);
+  assert.equal(await b.locator('.item').count(), 1);
+});
+
+test('大文件用内存接收前先征求确认，拒绝后不启动下载', async t => {
+  const { a, b } = await pair(t);
+  // 合成只含长度的文件提议，不实际分配超过 128 MiB 的内存。
+  await a.evaluate(() => transfers.enqueue({
+    name: 'large.bin', type: '', size: 128 * 1024 * 1024 + 1,
+  }));
+  await b.waitForSelector('.save');
+  assert.match(await b.textContent('.item-meta'), /暂存/);
+  await b.click('.reject');
+  await a.waitForSelector('.retry');
+  assert.equal(await b.locator('.dl').count(), 0);
+});
+
 test('拒绝后重试，流式写入并验证保存的文件', async t => {
   const { a, b } = await pair(t, true);
   const f = file('stream.bin', 128 * 1024 + 17);

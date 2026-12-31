@@ -23,6 +23,7 @@ class Transfers {
     this.active = null;
     this.incoming = null;
     this.lastCompleted = null;
+    this.lastRejected = null;
     this.writes = Promise.resolve();
   }
 
@@ -55,6 +56,7 @@ class Transfers {
     }
     if (this.incoming) this.reject(this.incoming, reason || '已取消');
     this.lastCompleted = null;
+    this.lastRejected = null;
     this.peerId = null;
     // 已排队的异步回调只能操作原来的会话。
     this.writes = Promise.resolve();
@@ -78,7 +80,7 @@ class Transfers {
   }
 
   enqueue(file) {
-    const meta = { id: randomId(), name: file.name, size: file.size, mime: file.type };
+    const meta = { id: randomId(), name: file.name, size: file.size, mime: file.type, attempt: 0 };
     const job = { meta, file, row: this.createRow(meta, false) };
     this.schedule(job);
   }
@@ -115,7 +117,11 @@ class Transfers {
   }
 
   failJob(job, reason) {
-    job.row.fail(reason, () => this.schedule(job));
+    job.row.fail(reason, () => {
+      // 自动重连沿用原请求，只有发送方主动重试才开启下一次请求。
+      job.meta.attempt++;
+      this.schedule(job);
+    });
   }
 
   finish(run, error) {
@@ -197,6 +203,7 @@ class Transfers {
         if (run.phase === 'ack' || (run.phase === 'ready' && run.sentDone)) this.finish(run);
         break;
       case 'recv-reject':
+        if (msg.attempt != null && msg.attempt !== run.meta.attempt) return;
         this.finish(run, msg.failed ? '对方接收失败' : '对方拒绝接收');
         break;
     }
@@ -238,6 +245,10 @@ class Transfers {
       return this.send({ type: 'recv-reject', id: meta.id, failed: true });
     }
     if (this.lastCompleted === meta.id) return this.send({ type: 'recv-complete', id: meta.id });
+    // 在断线时拒绝，或拒绝回复丢失，重连后均保持原选择。
+    if (this.lastRejected?.id === meta.id && this.lastRejected.attempt === meta.attempt) {
+      return this.send(this.lastRejected);
+    }
     const current = this.incoming;
     if (current && current.meta.id === meta.id) {
       if (current.meta.size !== meta.size || current.meta.name !== meta.name) {
@@ -275,7 +286,10 @@ class Transfers {
     this.incoming = null;
     if (ctx.writer) this.abort(ctx.writer);
     ctx.row.fail(reason || '已拒绝');
-    this.send({ type: 'recv-reject', id: ctx.meta.id, failed: !!reason });
+    this.lastRejected = {
+      type: 'recv-reject', id: ctx.meta.id, attempt: ctx.meta.attempt, failed: !!reason,
+    };
+    this.send(this.lastRejected);
   }
 
   async save(ctx) {
